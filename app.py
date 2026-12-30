@@ -1,9 +1,10 @@
 import hashlib
+import hmac
 import os
 import random
 import uuid
 from datetime import datetime, timezone
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from flask_cors import CORS
 from pymongo import MongoClient, ReturnDocument, ASCENDING, DESCENDING
 from pymongo.errors import DuplicateKeyError
@@ -17,7 +18,12 @@ REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
 REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", None)
 
 app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY", "campus-mall-secret-key-2026")
 CORS(app)
+
+AUTH_USERS = {
+    os.getenv("LOGIN_USER", "kevin"): os.getenv("LOGIN_PASS", "123456"),
+}
 
 mongo_client = MongoClient(MONGO_URI)
 db = mongo_client[MONGO_DB]
@@ -159,10 +165,70 @@ def order_bundle(order_id):
     lines = list(db.order_lines.find({"orderId": order_id}))
     return serialize({"order": order, "subOrders": subs, "lines": lines})
 
-# ================== 页面入口 ==================
+# ================== 登录鉴权与页面入口 ==================
+def verify_credentials(username, password):
+    expected = AUTH_USERS.get(username)
+    if expected is None:
+        return False
+    return hmac.compare_digest(str(password), str(expected))
+
+@app.before_request
+def require_login():
+    if request.method == "OPTIONS":
+        return None
+    open_paths = {"/login", "/logout", "/api/login", "/api/logout"}
+    if request.path in open_paths or request.path.startswith("/static/"):
+        return None
+    if session.get("logged_in"):
+        return None
+    if request.path.startswith("/api/"):
+        return fail(401, "未登录或登录已过期，请先登录")
+    return redirect(url_for("login_page"))
+
+@app.get("/login")
+def login_page():
+    if session.get("logged_in"):
+        return redirect(url_for("index"))
+    return render_template("login.html", error="")
+
+@app.post("/login")
+def login_form():
+    username = (request.form.get("username") or "").strip()
+    password = request.form.get("password") or ""
+    if verify_credentials(username, password):
+        session["logged_in"] = True
+        session["username"] = username
+        return redirect(url_for("index"))
+    return render_template("login.html", error="用户名或密码错误"), 401
+
+@app.post("/api/login")
+def api_login():
+    body = request.get_json() or {}
+    username = (body.get("username") or "").strip()
+    password = body.get("password") or ""
+    if not verify_credentials(username, password):
+        return fail(401, "用户名或密码错误")
+    session["logged_in"] = True
+    session["username"] = username
+    return ok({"username": username}, "登录成功")
+
+@app.route("/logout", methods=["GET", "POST"])
+def logout_page():
+    session.clear()
+    return redirect(url_for("login_page"))
+
+@app.post("/api/logout")
+def api_logout():
+    session.clear()
+    return ok(None, "已退出登录")
+
+@app.get("/api/auth/me")
+def auth_me():
+    return ok({"username": session.get("username", "")})
+
 @app.get("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", username=session.get("username", ""))
 
 # ================== 基础与 A-FR01 商品发布/改价 ==================
 @app.get("/api/shops")

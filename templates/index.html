@@ -52,6 +52,8 @@
         <option value="merchantB|MERCHANT|SHOP_B">乙店商家 (SHOP_B)</option>
         <option value="op1|OPERATOR|">平台运营 (op1)</option>
       </select>
+      <span class="pill" id="loginUserBadge">登录账号：{{ username or 'kevin' }}</span>
+      <button class="btn gray" onclick="doLogout()">退出登录</button>
     </div>
   </header>
 
@@ -223,11 +225,22 @@
         ...options,
         headers: { 'Content-Type': 'application/json', ...getRole(), ...(options.headers || {}) }
       });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        throw new Error('登录已过期，请重新登录');
+      }
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || '请求失败');
       return json;
     }
 
+    async function doLogout() {
+      try {
+        await fetch('/api/logout', { method: 'POST' });
+      } finally {
+        window.location.href = '/login';
+      }
+    }
 
     function switchTab(name) {
       ['buyer', 'merchant', 'operator'].forEach(t => {
