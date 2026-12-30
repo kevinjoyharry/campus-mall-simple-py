@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>校园多商户综合商城（课题 A）</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f4f6f9; color: #1f2937; }
+    header { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+    .brand { font-weight: 700; color: #1d4ed8; font-size: 16px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tabs button { padding: 6px 12px; border: 1px solid #d1d5db; background: #fff; border-radius: 6px; cursor: pointer; font-size: 14px; }
+    .tabs button.active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+    main { max-width: 1120px; margin: 14px auto; padding: 0 12px 40px; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+    .card h3 { margin: 0 0 10px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    input, select { padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; }
+    button.btn { padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; background: #1d4ed8; color: #fff; }
+    button.btn.green { background: #059669; }
+    button.btn.red { background: #dc2626; }
+    button.btn.gray { background: #6b7280; }
+    button.btn.amber { background: #d97706; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border: 1px solid #e5e7eb; padding: 7px 8px; text-align: left; white-space: nowrap; }
+    th { background: #f9fafb; }
+    .msg { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; display: none; }
+    .msg.ok { display: block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .msg.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12px; margin-right: 6px; }
+    pre { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 12px; max-height: 260px; }
+    @media (max-width: 600px) { th, td { font-size: 12px; padding: 5px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">校园多商户综合商城（课题 A）</div>
+    <div class="tabs">
+      <button id="tab-buyer" class="active" onclick="switchTab('buyer')">买家端</button>
+      <button id="tab-merchant" onclick="switchTab('merchant')">商家端</button>
+      <button id="tab-operator" onclick="switchTab('operator')">运营对账</button>
+    </div>
+    <div class="row" style="margin:0">
+      <select id="roleSelect" onchange="onRoleChange()">
+        <option value="buyer1|BUYER|">买家1 (buyer1)</option>
+        <option value="buyer2|BUYER|">买家2 (buyer2)</option>
+        <option value="merchantA|MERCHANT|SHOP_A">甲店商家 (SHOP_A)</option>
+        <option value="merchantB|MERCHANT|SHOP_B">乙店商家 (SHOP_B)</option>
+        <option value="op1|OPERATOR|">平台运营 (op1)</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <div id="msg" class="msg"></div>
+
+    <!-- ============ 买家端 ============ -->
+    <section id="panel-buyer" class="panel active">
+      <div class="card">
+        <h3>在售商品与跨店购物车 <button class="btn gray" onclick="loadSkus()">刷新商品</button></h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>店铺</th><th>商品</th><th>规格</th><th>单价(元)</th><th>可售</th><th>版本</th><th>购买数量</th><th>Redis缓存</th></tr>
+            </thead>
+            <tbody id="skuTbody"></tbody>
+          </table>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <label>优惠券(分)：<input id="couponInput" type="number" value="1000" min="0" style="width:90px" /></label>
+          <label>提交标识：<input id="submitToken" type="text" style="width:180px" /></label>
+          <button class="btn gray" onclick="newToken()">换新标识</button>
+          <button class="btn" onclick="doQuote()">重新核价 (A-FR02)</button>
+          <button class="btn green" onclick="doPay()">跨店支付 (A-FR03/04)</button>
+        </div>
+      </div>
+
+      <div id="quoteCard" class="card" style="display:none">
+        <h3>核价结果</h3>
+        <div id="quoteSummary"></div>
+      </div>
+
+      <div id="orderCard" class="card" style="display:none">
+        <h3>最新订单结果</h3>
+        <div id="orderSummary"></div>
+      </div>
+
+      <div class="card">
+        <h3>售后单列表（可发起退货 / 争议复核） <button class="btn gray" onclick="loadAfterSales()">刷新售后</button></h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>售后ID</th><th>订单行ID</th><th>店铺</th><th>类型</th><th>状态</th><th>退款(元)</th><th>回补数</th><th>操作</th></tr>
+            </thead>
+            <tbody id="asBuyerTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 商家端 ============ -->
+    <section id="panel-merchant" class="panel">
+      <div class="card">
+        <h3>1. 发布新商品规格 (A-FR01)</h3>
+        <div class="row">
+          <input id="newSkuShop" value="SHOP_A" placeholder="店铺ID" style="width:90px" />
+          <input id="newSkuName" placeholder="商品名" style="width:130px" />
+          <input id="newSkuSpec" placeholder="规格如: 红色款" style="width:110px" />
+          <input id="newSkuPrice" type="number" value="3000" placeholder="价格(分)" style="width:90px" />
+          <input id="newSkuStock" type="number" value="5" placeholder="库存" style="width:70px" />
+          <button class="btn green" onclick="createSku()">发布规格</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>2. 乐观锁改价 (A-FR01) & 库存盘点 (A-FR10)</h3>
+        <div class="row">
+          <input id="priceSkuId" value="SKU_BLUE_30" placeholder="SKU ID" style="width:130px" />
+          <input id="priceVal" type="number" value="3500" placeholder="新价(分)" style="width:90px" />
+          <input id="priceVer" type="number" value="0" placeholder="期望版本" style="width:80px" />
+          <button class="btn" onclick="updatePrice()">提交改价</button>
+        </div>
+        <div class="row">
+          <input id="stSkuId" value="SKU_BLUE_30" placeholder="SKU ID" style="width:130px" />
+          <input id="stExpected" type="number" value="5" placeholder="起始账面" style="width:80px" />
+          <input id="stCounted" type="number" value="4" placeholder="实盘数量" style="width:80px" />
+          <button class="btn amber" onclick="doStocktake()">提交盘点</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>3. 自提核销交付 (A-FR05) 与 缺货撤销 (A-FR06 / S6)</h3>
+        <div class="row">
+          <input id="fLineId" placeholder="订单行ID" style="width:200px" />
+          <input id="fCode" placeholder="6位取货码" style="width:110px" />
+          <button class="btn green" onclick="doDeliver()">核销交付</button>
+        </div>
+        <div class="row">
+          <input id="fReason" value="仓库缺货" placeholder="缺货原因" style="width:160px" />
+          <label><input id="fLoss" type="checkbox" /> 同时记盘亏</label>
+          <button class="btn red" onclick="doCancelOos()">缺货撤销退款</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>4. 退货审核与验收入库 (A-FR07) <button class="btn gray" onclick="loadAfterSales()">刷新</button></h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>售后ID</th><th>订单行</th><th>店铺</th><th>状态</th><th>退款(元)</th><th>原因</th><th>操作</th></tr>
+            </thead>
+            <tbody id="asMerchantTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>操作响应日志</h3>
+        <pre id="merchantLog">等待操作...</pre>
+      </div>
+    </section>
+
+    <!-- ============ 运营对账 ============ -->
+    <section id="panel-operator" class="panel">
+      <div class="card">
+        <h3>分店跨日对账 (A-FR08 / S6 按截止时点 cutoff 复算)</h3>
+        <div class="row">
+          <button class="btn gray" onclick="fillS6Day1()">填入S6首日截止(预期90元)</button>
+          <button class="btn gray" onclick="fillS6Day2()">填入S6次日截止(预期54元)</button>
+        </div>
+        <div class="row">
+          <label>支付开始：<input id="recStart" value="2026-12-20T00:00:00Z" style="width:190px" /></label>
+          <label>支付结束：<input id="recEnd" value="2026-12-21T00:00:00Z" style="width:190px" /></label>
+          <label>截止时点：<input id="recCutoff" value="2026-12-20T15:59:59Z" style="width:190px" /></label>
+          <button class="btn" onclick="runReconcile()">执行对账</button>
+        </div>
+        <div id="recSummary" style="margin:8px 0;font-weight:600"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>店铺</th><th>实收(元)</th><th>已退(元)</th><th>净额(元)</th><th>订单行数</th><th>退款笔数</th></tr>
+            </thead>
+            <tbody id="recTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>售后争议复核 (A-FR09) <button class="btn gray" onclick="loadAfterSales()">刷新</button></h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>售后ID</th><th>店铺</th><th>状态</th><th>退款(元)</th><th>争议原因</th><th>操作</th></tr>
+            </thead>
+            <tbody id="asOpTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const yuan = (c) => (Number(c || 0) / 100).toFixed(2);
+    const getRole = () => {
+      const [userId, role, shopId] = document.getElementById('roleSelect').value.split('|');
+      return { 'X-User-Id': userId, 'X-Role': role, 'X-Shop-Id': shopId || '' };
+    };
+    const showMsg = (text, isErr = false) => {
+      const el = document.getElementById('msg');
+      el.className = 'msg ' + (isErr ? 'err' : 'ok');
+      el.textContent = text;
+    };
+    const newToken = () => {
+      document.getElementById('submitToken').value = 'tok_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    };
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...getRole(), ...(options.headers || {}) }
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || '请求失败');
+      return json;
+    }
+
+
+    function switchTab(name) {
+      ['buyer', 'merchant', 'operator'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('active', t === name);
+        document.getElementById('panel-' + t).classList.toggle('active', t === name);
+      });
+      if (name === 'buyer') { loadSkus(); loadAfterSales(); }
+      if (name === 'merchant' || name === 'operator') loadAfterSales();
+    }
+    function onRoleChange() {
+      const h = getRole();
+      showMsg(`已切换身份：${h['X-User-Id']} (${h['X-Role']}${h['X-Shop-Id'] ? '/' + h['X-Shop-Id'] : ''})`);
+    }
+
+    async function loadSkus() {
+      try {
+        const res = await api('/api/skus');
+        const tb = document.getElementById('skuTbody');
+        tb.innerHTML = (res.data || []).map(s => `
+          <tr>
+            <td>${s.shopId}</td>
+            <td>${s.productName}</td>
+            <td>${s.specAttr}</td>
+            <td>￥${yuan(s.priceCents)}</td>
+            <td>${s.availableStock}</td>
+            <td>${s.version}</td>
+            <td><input type="number" class="qty-input" data-sku="${s._id}" value="0" min="0" max="99" style="width:65px" /></td>
+            <td><button class="btn gray" onclick="checkCache('${s._id}')">查缓存</button></td>
+          </tr>`).join('');
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function checkCache(skuId) {
+      try {
+        const res = await api(`/api/skus/${skuId}/stock-cache`);
+        showMsg(`SKU ${skuId} 可售：${res.data.availableStock}（来源：${res.data.source}）`);
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    function getSelectedItems() {
+      return [...document.querySelectorAll('.qty-input')]
+        .map(el => ({ skuId: el.dataset.sku, quantity: Number(el.value || 0) }))
+        .filter(x => x.quantity > 0);
+    }
+
+    async function doQuote() {
+      const items = getSelectedItems();
+      if (!items.length) return showMsg('请先选择商品数量', true);
+      try {
+        const res = await api('/api/orders/quote', {
+          method: 'POST',
+          body: JSON.stringify({ items, couponCents: Number(document.getElementById('couponInput').value || 0) })
+        });
+        const d = res.data;
+        document.getElementById('quoteCard').style.display = 'block';
+        document.getElementById('quoteSummary').innerHTML =
+          `<p>可结算：<b>${d.canCheckout ? '是' : '否'}</b> | 原价：<b>￥${yuan(d.totalOriginalCents)}</b> | 优惠：<b>￥${yuan(d.totalDiscountCents)}</b> | 应付：<b>￥${yuan(d.totalPayableCents)}</b></p>` +
+          d.lines.map(l => `<div>${l.skuId} x ${l.quantity} -> ${l.valid ? '实付 ￥' + yuan(l.payableCents) + '（优惠 ￥' + yuan(l.discountShareCents) + '）' : '❌ ' + l.issueReason}</div>`).join('');
+        showMsg(d.canCheckout ? '核价通过，可点击跨店支付' : '部分商品失效或库存不足，请确认提示', !d.canCheckout);
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function doPay() {
+      const items = getSelectedItems();
+      if (!items.length) return showMsg('请先选择商品数量', true);
+      try {
+        const res = await api('/api/orders/pay', {
+          method: 'POST',
+          body: JSON.stringify({
+            submitToken: document.getElementById('submitToken').value.trim(),
+            items,
+            couponCents: Number(document.getElementById('couponInput').value || 0)
+          })
+        });
+        const b = res.data;
+        document.getElementById('orderCard').style.display = 'block';
+        const codes = (b.subOrders || []).map(s => `<span class="pill">${s.shopId} 自提码: ${s.pickupCode}</span>`).join('');
+        const lines = (b.lines || []).map(l => `
+          <tr>
+            <td>${l._id}</td><td>${l.shopId}</td><td>${l.productNameSnapshot}</td>
+            <td>${l.quantity}</td><td>￥${yuan(l.paidCents)}</td><td>${l.status}</td>
+            <td><button class="btn amber" onclick="applyReturn('${l._id}')">申请退货</button></td>
+          </tr>`).join('');
+        document.getElementById('orderSummary').innerHTML =
+          `<p>单号：<b>${b.order._id}</b> | 实收：<b>￥${yuan(b.order.totalPaidCents)}</b> ${b.idempotentReplay ? '<span class="pill">幂等重试返回原单</span>' : ''}</p>
+           <div style="margin-bottom:8px">${codes}</div>
+           <div class="table-wrap"><table><thead><tr><th>订单行ID</th><th>店铺</th><th>商品</th><th>数量</th><th>实付</th><th>状态</th><th>操作</th></tr></thead><tbody>${lines}</tbody></table></div>`;
+        showMsg(res.message);
+        loadSkus();
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function applyReturn(lineId) {
+      const reason = prompt('请输入退货原因：', '商品破损/质量问题');
+      if (!reason) return;
+      try {
+        await api('/api/after-sales/apply', { method: 'POST', body: JSON.stringify({ lineId, reason }) });
+        showMsg('退货申请已提交');
+        loadAfterSales();
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function createSku() {
+      try {
+        const res = await api('/api/skus', {
+          method: 'POST',
+          body: JSON.stringify({
+            shopId: document.getElementById('newSkuShop').value.trim(),
+            productName: document.getElementById('newSkuName').value.trim(),
+            specAttr: document.getElementById('newSkuSpec').value.trim(),
+            priceCents: Number(document.getElementById('newSkuPrice').value),
+            availableStock: Number(document.getElementById('newSkuStock').value)
+          })
+        });
+        document.getElementById('merchantLog').textContent = JSON.stringify(res.data, null, 2);
+        showMsg('发布成功');
+        loadSkus();
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function updatePrice() {
+      const skuId = document.getElementById('priceSkuId').value.trim();
+      try {
+        const res = await api(`/api/skus/${skuId}/price`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            newPriceCents: Number(document.getElementById('priceVal').value),
+            expectedVersion: Number(document.getElementById('priceVer').value)
+          })
+        });
+        document.getElementById('priceVer').value = res.data.version;
+        document.getElementById('merchantLog').textContent = JSON.stringify(res.data, null, 2);
+        showMsg(`改价成功，新版本为 ${res.data.version}`);
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function doStocktake() {
+      const skuId = document.getElementById('stSkuId').value.trim();
+      try {
+        const res = await api(`/api/skus/${skuId}/stocktake`, {
+          method: 'POST',
+          body: JSON.stringify({
+            expectedStock: Number(document.getElementById('stExpected').value),
+            countedStock: Number(document.getElementById('stCounted').value),
+            note: '前端实物盘点'
+          })
+        });
+        document.getElementById('merchantLog').textContent = JSON.stringify(res.data, null, 2);
+        showMsg(res.message);
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function doDeliver() {
+      try {
+        const res = await api('/api/fulfillment/deliver', {
+          method: 'POST',
+          body: JSON.stringify({ lineId: document.getElementById('fLineId').value.trim(), pickupCode: document.getElementById('fCode').value.trim() })
+        });
+        document.getElementById('merchantLog').textContent = JSON.stringify(res.data, null, 2);
+        showMsg(res.message);
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function doCancelOos() {
+      try {
+        const res = await api('/api/fulfillment/cancel-out-of-stock', {
+          method: 'POST',
+          body: JSON.stringify({
+            lineId: document.getElementById('fLineId').value.trim(),
+            reason: document.getElementById('fReason').value.trim(),
+            recordInventoryLoss: document.getElementById('fLoss').checked
+          })
+        });
+        document.getElementById('merchantLog').textContent = JSON.stringify(res.data, null, 2);
+        showMsg(res.message);
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function loadAfterSales() {
+      try {
+        const res = await api('/api/after-sales');
+        const list = res.data || [];
+        document.getElementById('asBuyerTbody').innerHTML = list.map(a => `
+          <tr>
+            <td>${a._id}</td><td>${a.lineId}</td><td>${a.shopId}</td><td>${a.refundType}</td>
+            <td>${a.status}</td><td>￥${yuan(a.refundCents)}</td><td>${a.restockQty || 0}</td>
+            <td>${a.status === 'REJECTED' ? `<button class="btn amber" onclick="dispute('${a._id}')">发起争议</button>` : ''}</td>
+          </tr>`).join('');
+        document.getElementById('asMerchantTbody').innerHTML = list.map(a => `
+          <tr>
+            <td>${a._id}</td><td>${a.lineId}</td><td>${a.shopId}</td><td>${a.status}</td><td>￥${yuan(a.refundCents)}</td><td>${a.reason || ''}</td>
+            <td>
+              ${a.status === 'APPLIED' ? `<button class="btn green" onclick="reviewAs('${a._id}', true)">同意</button> <button class="btn red" onclick="reviewAs('${a._id}', false)">拒绝</button>` : ''}
+              ${a.status === 'APPROVED_WAITING_RETURN' ? `<button class="btn green" onclick="receiptAs('${a._id}','INTACT')">完好收货</button> <button class="btn amber" onclick="receiptAs('${a._id}','DAMAGED')">破损收货</button>` : ''}
+            </td>
+          </tr>`).join('');
+        document.getElementById('asOpTbody').innerHTML = list.filter(a => a.status === 'DISPUTED').map(a => `
+          <tr>
+            <td>${a._id}</td><td>${a.shopId}</td><td>${a.status}</td><td>￥${yuan(a.refundCents)}</td><td>${a.disputeReason || ''}</td>
+            <td>
+              <button class="btn green" onclick="opReview('${a._id}', true)">改判同意退货</button>
+              <button class="btn red" onclick="opReview('${a._id}', false)">维持拒绝</button>
+            </td>
+          </tr>`).join('');
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function reviewAs(id, approved) {
+      try {
+        await api(`/api/after-sales/${id}/review`, { method: 'POST', body: JSON.stringify({ approved, comment: approved ? '同意退货' : '不符合退货条件' }) });
+        showMsg('审核已更新');
+        loadAfterSales();
+      } catch (e) { showMsg(e.message, true); }
+    }
+    async function receiptAs(id, cond) {
+      try {
+        await api(`/api/after-sales/${id}/confirm-receipt-refund`, { method: 'POST', body: JSON.stringify({ itemCondition: cond }) });
+        showMsg(cond === 'INTACT' ? '已退款并完好入库回补可售' : '已退款（破损不增加可售库存）');
+        loadAfterSales();
+      } catch (e) { showMsg(e.message, true); }
+    }
+    async function dispute(id) {
+      try {
+        await api(`/api/after-sales/${id}/dispute`, { method: 'POST', body: JSON.stringify({ reason: '买家提交凭证申请平台复核' }) });
+        showMsg('已提交平台争议复核');
+        loadAfterSales();
+      } catch (e) { showMsg(e.message, true); }
+    }
+    async function opReview(id, overturn) {
+      try {
+        await api(`/api/after-sales/${id}/operator-review`, { method: 'POST', body: JSON.stringify({ overturnToApprove: overturn, comment: overturn ? '改判同意' : '维持拒绝' }) });
+        showMsg('平台复核完成');
+        loadAfterSales();
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    function fillS6Day1() {
+      document.getElementById('recStart').value = '2026-12-20T00:00:00Z';
+      document.getElementById('recEnd').value = '2026-12-21T00:00:00Z';
+      document.getElementById('recCutoff').value = '2026-12-20T15:59:59Z';
+    }
+    function fillS6Day2() {
+      document.getElementById('recStart').value = '2026-12-20T00:00:00Z';
+      document.getElementById('recEnd').value = '2026-12-21T00:00:00Z';
+      document.getElementById('recCutoff').value = '2026-12-21T15:59:59Z';
+    }
+
+    async function runReconcile() {
+      const qs = new URLSearchParams({
+        paidStart: document.getElementById('recStart').value.trim(),
+        paidEnd: document.getElementById('recEnd').value.trim(),
+        cutoff: document.getElementById('recCutoff').value.trim()
+      });
+      try {
+        const res = await api('/api/reconcile?' + qs.toString());
+        const d = res.data;
+        document.getElementById('recSummary').textContent =
+          `汇总：实收 ￥${yuan(d.totalGrossPaidCents)} | 已退 ￥${yuan(d.totalRefundedCents)} | 净额 ￥${yuan(d.totalNetCents)}`;
+        document.getElementById('recTbody').innerHTML = (d.shops || []).map(s => `
+          <tr>
+            <td>${s.shopId}</td><td>￥${yuan(s.grossPaidCents)}</td><td>￥${yuan(s.refundedCents)}</td>
+            <td>￥${yuan(s.netCents)}</td><td>${s.lineCount}</td><td>${s.refundCount}</td>
+          </tr>`).join('');
+        showMsg('对账完成');
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    newToken();
+    loadSkus();
+    loadAfterSales();
+  </script>
+</body>
+</html>
